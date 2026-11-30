@@ -927,7 +927,7 @@ def build_emperium_plan_messages(league, queue_start, count, starts, view, date)
             key = list(next(iter(keys)))
             text = []
             if include_card:
-                text.append(f"การ์ด {key[0]} ขาวดำ {key[1]} แดงดำ {key[2]}")
+                text.append(f"การ์ด {key[0]} ขนนกขาว {key[1]} ขนนกดำแดง {key[2]}")
             if include_astro:
                 text.append(
                     f"astrocore {key[-1]} {'set' if key[-1] == 1 else 'sets'} (4 ประเภท)"
@@ -970,8 +970,8 @@ def build_emperium_plan_messages(league, queue_start, count, starts, view, date)
             if left["FEATHER_S"] or left["FEATHER_A"]:
                 lines.append("")
                 lines.append(
-                    f"Extra After Calculate : ขาวดำ {left['FEATHER_S']} "
-                    f"แดงดำ {left['FEATHER_A']}"
+                    f"Extra After Calculate : ขนนกขาว {left['FEATHER_S']} "
+                    f"ขนนกดำแดง {left['FEATHER_A']}"
                 )
 
         title = "Condition Rank " + " ".join(str(r) for r in ranks)
@@ -1135,8 +1135,8 @@ def rank_detail_lines(area, rank_name):
     pool_label = "Pool ต่อฝั่ง" if area == "gl" else "Pool"
     lines = [
         title,
-        f"{pool_label}: Card {card} | ขาวดำ {ld} | แดงดำ {ts} | Astrocore {astro} (ต่อชนิด)",
-        f"Limit ต่อคิว: Card {lc} | ขาวดำ {lld} | แดงดำ {lts} | Astrocore {la} (ต่อชนิด)",
+        f"{pool_label}: Card {card} | ขนนกขาว {ld} | ขนนกดำแดง {ts} | Astrocore {astro} (ต่อชนิด)",
+        f"Limit ต่อคิว: Card {lc} | ขนนกขาว {lld} | ขนนกดำแดง {lts} | Astrocore {la} (ต่อชนิด)",
     ]
 
     if area == "gl":
@@ -1154,7 +1154,7 @@ def rank_detail_lines(area, rank_name):
 
     limits = outcome["limits"]
     lines.append(
-        f"ขาวดำ/แดงดำ: ทุกคิวได้ {limits['FEATHER_S']} / {limits['FEATHER_A']}"
+        f"ขนนกขาว/ขนนกดำแดง: ทุกคิวได้ {limits['FEATHER_S']} / {limits['FEATHER_A']}"
     )
     rewards = outcome["rewards"]
     gl = area == "gl"
@@ -1166,7 +1166,7 @@ def rank_detail_lines(area, rank_name):
 
     left = outcome["feather_left"]
     if left["FEATHER_S"] or left["FEATHER_A"]:
-        lines.append(f"ขนนกเหลือ (Extra ไม่แจก): ขาวดำ {left['FEATHER_S']} / แดงดำ {left['FEATHER_A']}")
+        lines.append(f"ขนนกเหลือ (Extra ไม่แจก): ขนนกขาว {left['FEATHER_S']} / ขนนกดำแดง {left['FEATHER_A']}")
     else:
         lines.append("ขนนกเหลือ: ไม่มี")
 
