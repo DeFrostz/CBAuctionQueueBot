@@ -396,6 +396,45 @@ def _items_by_category(assignments, queue_start, count):
     return result
 
 
+def _astro_party_block(rewards, queue_start, count):
+    """
+    Compact Astrocore list of /partyplan: per category, one line per party
+    with the four kinds ("P11 : GC 1-1 | DC 3-3 | ...", page-slot each).
+    Empty when no queue gets Astrocore.
+    """
+    kinds = SPREAD_GROUPS["astro"]
+    abbreviations = {reward: reward.split("_")[1] for reward in kinds}
+    items = {
+        r: _items_by_category(rewards[r]["assignments"], queue_start, count)
+        for r in kinds
+    }
+
+    lines = []
+    for category in LINKED:
+        parties = {}  # party -> {reward: ["page-slot"]}, in position order
+        for r in kinds:
+            for page, slot, party in items[r][category]:
+                parties.setdefault(party, {}).setdefault(r, []).append(
+                    f"{page}-{slot}"
+                )
+        if not parties:
+            continue
+
+        lines.extend(["", category])
+        width = max(len(f"P{party}") for party in parties)
+        for party, cells in parties.items():
+            text = " | ".join(
+                f"{abbreviations[r]} {', '.join(cells.get(r, ['-']))}"
+                for r in kinds
+            )
+            lines.append(f"{f'P{party}'.ljust(width)} : {text}")
+
+    if not lines:
+        return []
+    legend = " / ".join(f"{abbreviations[r]} {kind_name(r)}" for r in kinds)
+    return [legend, *lines]
+
+
 def render_party_views(last_queue, spread, queue_start, count, view, header):
     """
     Text messages for the party plan.
@@ -425,21 +464,9 @@ def render_party_views(last_queue, spread, queue_start, count, view, header):
         add_section(_chunk_blocks("Card", lines[:-1]))
 
     if view in ("astro", "both"):
-        lines = []
-        for reward in SPREAD_GROUPS["astro"]:
-            items = _items_by_category(rewards[reward]["assignments"], queue_start, count)
-            if not any(items.values()):
-                continue
-            lines.append(kind_name(reward))
-            for category in LINKED:
-                if not items[category]:
-                    continue
-                lines.append(f"{category}")
-                for page, slot, party in items[category]:
-                    lines.append(f"Page {page} - slot {slot} : P{party}")
-            lines.append("")
+        lines = _astro_party_block(rewards, queue_start, count)
         if lines:
-            add_section(_chunk_blocks("Astrocore", lines[:-1]))
+            add_section(_chunk_blocks("Astrocore", lines))
 
     if view in ("queue", "both"):
         lines = []
