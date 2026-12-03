@@ -42,6 +42,7 @@ from parties import (
     end_day,
     group_start,
     preview_party_plan,
+    queue_status_text,
     spread_summary_lines,
 )
 
@@ -188,8 +189,8 @@ class Admin(commands.Cog):
     )
     @discord.app_commands.choices(area=AREA_CHOICES)
     @discord.app_commands.describe(
-        queue_start="Party of queue 1 today (example: 5 for P5)",
-        card_start="Party where the Card +1 rotation starts today (example: 11 for P11)",
+        queue_start="Party of queue 1 this war (example: 5 for P5)",
+        card_start="Party where the Card +1 rotation starts this war (example: 11 for P11)",
         astro_start="Party where the Astrocore +1 rotation starts (same as card_start if empty)",
         party_count="Number of parties in the rotation (keeps the current value, 16 at first)",
         area="Which plan to set (Guild League / League Prize by default)",
@@ -240,10 +241,10 @@ class Admin(commands.Cog):
 
     @discord.app_commands.command(
         name="endday",
-        description="Close today and move the party pointers to tomorrow",
+        description="End this war and move the party pointers to the next war",
     )
     @discord.app_commands.choices(area=AREA_CHOICES)
-    @discord.app_commands.describe(area="Which plan to close (Guild League / League Prize by default)")
+    @discord.app_commands.describe(area="Which plan to end (Guild League / League Prize by default)")
     async def endday(
         self,
         interaction: discord.Interaction,
@@ -261,7 +262,7 @@ class Admin(commands.Cog):
             return
         if error == "closed":
             await interaction.response.send_message(
-                "❌ Today is already closed. Run /generate for the next day first.", ephemeral=True
+                "❌ This war has already ended. Run /generate for the next war first.", ephemeral=True
             )
             return
         if error == "no_queues":
@@ -273,30 +274,30 @@ class Admin(commands.Cog):
         if result["last_card_party"] is not None:
             card_line = f"Last Card {word}: P{result['last_card_party']}"
         else:
-            card_line = f"No Card {word} today, so the Card rotation stays where it was"
+            card_line = f"No Card {word} this war, so the Card rotation stays where it was"
         if result["last_astro_party"] is not None:
             astro_line = f"Last Astrocore {word}: P{result['last_astro_party']}"
         else:
-            astro_line = f"No Astrocore {word} today, so the Astrocore rotation stays where it was"
+            astro_line = f"No Astrocore {word} this war, so the Astrocore rotation stays where it was"
         await interaction.response.send_message(
             "\n".join([
-                f"✅ Day closed ({AREA_TITLES[scope]})",
+                f"✅ War ended ({AREA_TITLES[scope]})",
                 f"Last queue: #{result['last_queue']} (P{result['last_party']})",
                 card_line,
                 astro_line,
                 "",
-                "Tomorrow:",
+                "Next war:",
                 f"- Queue 1 = P{result['new_queue_start']}",
                 f"- Card rotation starts at P{result['new_card_start']}",
                 f"- Astrocore rotation starts at P{result['new_astro_start']}",
                 "",
-                "Then run /generate for the next day.",
+                "Then run /generate for the next war.",
             ])
         )
 
     @discord.app_commands.command(
         name="partynote",
-        description="Post where today's Card, Astrocore and queues ended (by party)",
+        description="Post where this war's Card, Astrocore and queues ended (by party)",
     )
     @discord.app_commands.choices(area=AREA_CHOICES)
     @discord.app_commands.describe(
@@ -497,7 +498,7 @@ class Admin(commands.Cog):
         for reward in REWARD_TYPES:
             stock, limit = values[reward]
             lines.append(f"{REWARD_NAMES[reward]}: pool {stock}, limit {limit}")
-        lines.extend(["", "Lost the match? Lower the League Prize pool with /setallstock, then run /generate."])
+        lines.extend(["", "Lost the war? Lower the League Prize pool with /setallstock, then run /generate."])
         await interaction.response.send_message("\n".join(lines))
 
     @discord.app_commands.command(name="checkconfig", description="View current reward stock and queue limits")
@@ -573,7 +574,7 @@ class Admin(commands.Cog):
                     f"Queue 1: **P{plan['queue_start']}**\n"
                     f"Card rotation starts at: **P{plan['card_start']}**\n"
                     f"Astrocore rotation starts at: **P{plan['astro_start'] if plan['astro_start'] is not None else plan['card_start']}**\n"
-                    f"Day: **{'closed' if plan['day_closed'] else 'open'}**"
+                    f"War: **{'ended' if plan['day_closed'] else 'ongoing'}**"
                 ),
                 inline=False,
             )
@@ -587,10 +588,21 @@ class Admin(commands.Cog):
                     f"Queue 1: **P{eplan['queue_start']}**\n"
                     f"Card extras start at: **P{eplan['card_start']}**\n"
                     f"Astrocore extras start at: **P{eplan['astro_start'] if eplan['astro_start'] is not None else eplan['card_start']}**\n"
-                    f"Day: **{'closed' if eplan['day_closed'] else 'open'}**"
+                    f"War: **{'ended' if eplan['day_closed'] else 'ongoing'}**"
                 ),
                 inline=False,
             )
+
+        status = []
+        if any(target in LINKED for target in targets):
+            status.append(f"Guild League / League Prize: **{queue_status_text(guild_id, 'linked')}**")
+        if EMPERIUM_CATEGORY in targets:
+            status.append(f"Emperium Overrun: **{queue_status_text(guild_id, 'emperium')}**")
+        if "Designed Auction" in targets:
+            designed = get_max_queue_no(guild_id, ["Designed Auction"])
+            text = f"{designed} queue(s) generated" if designed else "No queues yet (run /generate)"
+            status.append(f"Designed Auction: **{text}**")
+        embed.add_field(name="📋 Queue status", value="\n".join(status), inline=False)
 
         await interaction.response.send_message(
             embed=embed,

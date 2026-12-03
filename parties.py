@@ -270,7 +270,7 @@ def spread_summary_lines(spread, count):
         if info["first_party"] is not None and info["first_party"] != info["start_party"]:
             lines.append(
                 f"⚠️ {GROUP_TITLES[group]}: P{info['start_party']} has no queue "
-                f"today, rotation started at P{info['first_party']}."
+                f"this war, rotation started at P{info['first_party']}."
             )
 
     return lines
@@ -1202,3 +1202,29 @@ def rank_detail_lines(area, rank_name):
     else:
         lines.append("Extra แจกให้ปาร์ตี้ใบ/ชุดละ 1 ตามลำดับปาร์ตี้")
     return lines
+
+
+# -------------------------
+# Queue status (/checkconfig and /queuelist)
+# -------------------------
+
+
+def queue_status_text(guild_id, scope):
+    """
+    Whether the saved queues of a scope ("linked" / "emperium") are usable:
+    none, generated for the ongoing war, left from an ended war, or made
+    before the party plan was changed.
+    """
+    last_queue = get_max_queue_no(guild_id, SCOPE_CATEGORIES[scope])
+    if last_queue == 0:
+        return "No queues yet (run /generate)"
+
+    queues = f"{last_queue} queue(s)"
+    plan = get_party_plan(guild_id, scope)
+    if plan is None:
+        return f"{queues} generated"
+    if plan["day_closed"]:
+        return f"{queues} from an ended war (run /generate for the next war)"
+    if plan["used_queue_start"] is None:
+        return f"{queues}, party plan changed after /generate (run /generate again)"
+    return f"{queues} generated, war ongoing"

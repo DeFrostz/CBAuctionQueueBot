@@ -20,6 +20,7 @@ from parties import (
     party_extra_lines,
     party_label,
     party_of,
+    queue_status_text,
     rank_detail_lines,
     rank_names,
     rank_table_lines,
@@ -444,6 +445,17 @@ class Queue(commands.Cog):
         if not embeds:
             await interaction.response.send_message("❌ No queue data found.")
             return
+
+        # Tell the reader whether these queues belong to the ongoing war.
+        for title, scope in (
+            ("🏆 Guild League / League Prize", "linked"),
+            ("📂 Emperium Overrun", "emperium"),
+        ):
+            matching = [e for e in embeds if e.title.startswith(title)]
+            if matching:
+                note = queue_status_text(guild_id, scope)
+                for e in matching:
+                    e.description = f"Auction Queue List\n{note}"
 
         is_ephemeral = number is not None
 
