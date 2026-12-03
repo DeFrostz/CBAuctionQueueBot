@@ -20,6 +20,9 @@ ADMIN_ONLY_COMMANDS = {
     "partynote",
     "setemperium",
     "emperiumplan",
+    "emperiumsetparty",
+    "emperiumendday",
+    "emperiumnote",
 }
 
 

@@ -52,17 +52,13 @@ RANK_CHOICES = [
     for name, _pool, _limit in RANK_TABLE
 ]
 
-AREA_CHOICES = [
-    discord.app_commands.Choice(name="Guild League / League Prize", value="linked"),
-    discord.app_commands.Choice(name="Emperium Overrun", value="emperium"),
-]
-
 EMPERIUM_LEAGUE_CHOICES = [
     discord.app_commands.Choice(name=league, value=league)
     for league in EMPERIUM_TABLE
 ]
 
 AREA_TITLES = {"linked": "Guild League / League Prize", "emperium": "Emperium Overrun"}
+SET_PARTY_COMMANDS = {"linked": "/setparty", "emperium": "/emperiumsetparty"}
 
 SET_CATEGORY_CHOICES = [
     discord.app_commands.Choice(name=cat, value=cat)
@@ -183,32 +179,13 @@ class Admin(commands.Cog):
         lines.append(f"Applied to: {', '.join(targets)}")
         await interaction.response.send_message("\n".join(lines))
 
-    @discord.app_commands.command(
-        name="setparty",
-        description="Set the party rotation (Guild League / League Prize, or Emperium Overrun)",
-    )
-    @discord.app_commands.choices(area=AREA_CHOICES)
-    @discord.app_commands.describe(
-        queue_start="Party of queue 1 this war (example: 5 for P5)",
-        card_start="Party where the Card +1 rotation starts this war (example: 11 for P11)",
-        astro_start="Party where the Astrocore +1 rotation starts (same as card_start if empty)",
-        party_count="Number of parties in the rotation (keeps the current value, 16 at first)",
-        area="Which plan to set (Guild League / League Prize by default)",
-    )
-    async def setparty(
-        self,
-        interaction: discord.Interaction,
-        queue_start: int,
-        card_start: int,
-        astro_start: int | None = None,
-        party_count: int | None = None,
-        area: discord.app_commands.Choice[str] | None = None,
-    ):
+    # ---- party plan commands: one set per side, sharing the same logic ----
+
+    async def _set_party(self, interaction, scope, queue_start, card_start, astro_start, party_count):
         if interaction.guild is None:
             await interaction.response.send_message("❌ This command can only be used in a server", ephemeral=True)
             return
         guild_id = str(interaction.guild.id)
-        scope = area.value if area is not None else "linked"
         current = get_party_plan(guild_id, scope)
         if party_count is None:
             party_count = current["party_count"] if current is not None else 16
@@ -239,26 +216,17 @@ class Admin(commands.Cog):
             lines.extend(["", "ℹ️ Run /generate again so the queues and Cards follow the new plan."])
         await interaction.response.send_message("\n".join(lines))
 
-    @discord.app_commands.command(
-        name="endday",
-        description="End this war and move the party pointers to the next war",
-    )
-    @discord.app_commands.choices(area=AREA_CHOICES)
-    @discord.app_commands.describe(area="Which plan to end (Guild League / League Prize by default)")
-    async def endday(
-        self,
-        interaction: discord.Interaction,
-        area: discord.app_commands.Choice[str] | None = None,
-    ):
+    async def _end_war(self, interaction, scope):
         if interaction.guild is None:
             await interaction.response.send_message("❌ This command can only be used in a server", ephemeral=True)
             return
         guild_id = str(interaction.guild.id)
-        scope = area.value if area is not None else "linked"
         result = end_day(guild_id, scope)
         error = result.get("error")
         if error == "no_plan":
-            await interaction.response.send_message("❌ No party plan yet. Use /setparty first.", ephemeral=True)
+            await interaction.response.send_message(
+                f"❌ No party plan yet. Use {SET_PARTY_COMMANDS[scope]} first.", ephemeral=True
+            )
             return
         if error == "closed":
             await interaction.response.send_message(
@@ -295,29 +263,16 @@ class Admin(commands.Cog):
             ])
         )
 
-    @discord.app_commands.command(
-        name="partynote",
-        description="Post where this war's Card, Astrocore and queues ended (by party)",
-    )
-    @discord.app_commands.choices(area=AREA_CHOICES)
-    @discord.app_commands.describe(
-        date="Heading date, example 19/11",
-        area="Which plan (Guild League / League Prize by default)",
-    )
-    async def partynote(
-        self,
-        interaction: discord.Interaction,
-        date: str,
-        area: discord.app_commands.Choice[str] | None = None,
-    ):
+    async def _party_note(self, interaction, scope, date):
         if interaction.guild is None:
             await interaction.response.send_message("❌ This command can only be used in a server", ephemeral=True)
             return
         guild_id = str(interaction.guild.id)
-        scope = area.value if area is not None else "linked"
         plan = get_party_plan(guild_id, scope)
         if plan is None:
-            await interaction.response.send_message("❌ No party plan yet. Use /setparty first.", ephemeral=True)
+            await interaction.response.send_message(
+                f"❌ No party plan yet. Use {SET_PARTY_COMMANDS[scope]} first.", ephemeral=True
+            )
             return
         note = build_party_note(guild_id, plan, date.strip(), scope)
         if note is None:
@@ -326,6 +281,80 @@ class Admin(commands.Cog):
             )
             return
         await interaction.response.send_message(note)
+
+    # Guild League / League Prize
+
+    @discord.app_commands.command(
+        name="setparty",
+        description="Set the party rotation for Guild League / League Prize",
+    )
+    @discord.app_commands.describe(
+        queue_start="Party of queue 1 this war (example: 5 for P5)",
+        card_start="Party where the Card +1 rotation starts this war (example: 11 for P11)",
+        astro_start="Party where the Astrocore +1 rotation starts (same as card_start if empty)",
+        party_count="Number of parties in the rotation (keeps the current value, 16 at first)",
+    )
+    async def setparty(
+        self,
+        interaction: discord.Interaction,
+        queue_start: int,
+        card_start: int,
+        astro_start: int | None = None,
+        party_count: int | None = None,
+    ):
+        await self._set_party(interaction, "linked", queue_start, card_start, astro_start, party_count)
+
+    @discord.app_commands.command(
+        name="endday",
+        description="End this Guild League war and move the party pointers to the next war",
+    )
+    async def endday(self, interaction: discord.Interaction):
+        await self._end_war(interaction, "linked")
+
+    @discord.app_commands.command(
+        name="partynote",
+        description="Post where this Guild League war's Card, Astrocore and queues ended",
+    )
+    @discord.app_commands.describe(date="Heading date, example 19/11")
+    async def partynote(self, interaction: discord.Interaction, date: str):
+        await self._party_note(interaction, "linked", date)
+
+    # Emperium Overrun
+
+    @discord.app_commands.command(
+        name="emperiumsetparty",
+        description="Set the party rotation for Emperium Overrun",
+    )
+    @discord.app_commands.describe(
+        queue_start="Party of queue 1 this war (example: 13 for P13)",
+        card_start="Party where the Card extras start this war (example: 9 for P9)",
+        astro_start="Party where the Astrocore extras start (same as card_start if empty)",
+        party_count="Number of parties in the rotation (keeps the current value, 16 at first)",
+    )
+    async def emperiumsetparty(
+        self,
+        interaction: discord.Interaction,
+        queue_start: int,
+        card_start: int,
+        astro_start: int | None = None,
+        party_count: int | None = None,
+    ):
+        await self._set_party(interaction, "emperium", queue_start, card_start, astro_start, party_count)
+
+    @discord.app_commands.command(
+        name="emperiumendday",
+        description="End this Emperium war and move the party pointers to the next war",
+    )
+    async def emperiumendday(self, interaction: discord.Interaction):
+        await self._end_war(interaction, "emperium")
+
+    @discord.app_commands.command(
+        name="emperiumnote",
+        description="Post where this Emperium war's Card, Astrocore and queues ended",
+    )
+    @discord.app_commands.describe(date="Heading date, example 22/11")
+    async def emperiumnote(self, interaction: discord.Interaction, date: str):
+        await self._party_note(interaction, "emperium", date)
 
     @discord.app_commands.command(
         name="partyplan",
@@ -401,7 +430,7 @@ class Admin(commands.Cog):
         guild_id = str(interaction.guild.id)
         if get_party_plan(guild_id, "emperium") is None:
             await interaction.response.send_message(
-                "❌ Set the Emperium party plan first with /setparty area:Emperium Overrun.",
+                "❌ Set the Emperium party plan first with /emperiumsetparty.",
                 ephemeral=True,
             )
             return
@@ -450,7 +479,7 @@ class Admin(commands.Cog):
         plan = get_party_plan(guild_id, "emperium")
         if plan is None:
             await interaction.response.send_message(
-                "❌ No Emperium party plan yet. Use /setparty area:Emperium Overrun first.",
+                "❌ No Emperium party plan yet. Use /emperiumsetparty first.",
                 ephemeral=True,
             )
             return
