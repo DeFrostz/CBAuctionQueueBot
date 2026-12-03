@@ -17,7 +17,7 @@ from parties import (
     emperium_extras,
     extra_overview_lines,
     find_rank,
-    party_extra_lines,
+    party_extra_groups,
     party_label,
     party_of,
     queue_status_text,
@@ -82,6 +82,20 @@ class Queue(commands.Cog):
                 continue
             value_lines.append(REWARD_NAMES.get(reward, reward))
             value_lines.extend(self.group_slots(rows).splitlines())
+            value_lines.append("")
+        return "\n".join(value_lines).strip()
+
+    def build_linked_value(self, category_groups):
+        """Rewards of Guild League / League Prize under a heading per category."""
+        value_lines = []
+        for category in LINKED:
+            reward_groups = category_groups.get(category)
+            if not reward_groups:
+                continue
+            value_lines.append(f"**{category}**")
+            queue_value = self.build_queue_value(reward_groups)
+            if queue_value:
+                value_lines.append(queue_value)
             value_lines.append("")
         return "\n".join(value_lines).strip()
 
@@ -380,20 +394,7 @@ class Queue(commands.Cog):
             embed = create_embed(embed_title)
 
             for _, queue_no in sorted(filter(belongs, linked_keys), key=lambda x: x[1]):
-                category_groups = queues[("LINKED", queue_no)]
-                value_lines = []
-
-                for linked_category in LINKED:
-                    reward_groups = category_groups.get(linked_category)
-                    if not reward_groups:
-                        continue
-                    value_lines.append(f"**{linked_category}**")
-                    queue_value = self.build_queue_value(reward_groups)
-                    if queue_value:
-                        value_lines.append(queue_value)
-                    value_lines.append("")
-
-                value = "\n".join(value_lines).strip()
+                value = self.build_linked_value(queues[("LINKED", queue_no)])
                 embed = add_queue_to_embeds(
                     embeds,
                     embed,
@@ -405,7 +406,7 @@ class Queue(commands.Cog):
 
             # +1 of parties without a queue: not tied to a queue number.
             if number is None:
-                for owner, lines in saved_queueless_blocks(guild_id):
+                for owner, category_groups in saved_queueless_blocks(guild_id):
                     if party is not None and owner != party:
                         continue
                     embed = add_queue_to_embeds(
@@ -413,8 +414,8 @@ class Queue(commands.Cog):
                         embed,
                         embed_title,
                         0,
-                        "\n".join(lines),
-                        heading=f"P{owner} (ไม่มีคิว) · ได้เฉพาะของแยก",
+                        self.build_linked_value(category_groups),
+                        heading=f"P{owner} (ไม่มีคิวหลัก) · ได้เฉพาะคิวการ์ด / Astrocore",
                         icon="🎁",
                     )
 
@@ -455,12 +456,12 @@ class Queue(commands.Cog):
                         effective_queue_start(emperium_plan),
                         emperium_plan["party_count"],
                     )
-                    extra_lines = party_extra_lines(extras, owner)
-                    if extra_lines:
+                    own = party_extra_groups(extras, owner)
+                    if own:
                         value = (
                             (value + "\n\n" if value else "")
                             + f"🎁 Extra ของ P{owner}\n"
-                            + "\n".join(extra_lines)
+                            + self.build_queue_value(own)
                         )
                 embed = add_queue_to_embeds(
                     embeds,
@@ -475,15 +476,15 @@ class Queue(commands.Cog):
 
             # One party asked for, without an Emperium queue: only its extras.
             if party is not None and not shown_keys:
-                own_lines = party_extra_lines(extras, party)
-                if own_lines:
+                own = party_extra_groups(extras, party)
+                if own:
                     embed = add_queue_to_embeds(
                         embeds,
                         embed,
                         embed_title,
                         0,
-                        "\n".join(own_lines),
-                        heading=f"P{party} (ไม่มีคิว) · ได้เฉพาะของแยก",
+                        self.build_queue_value(own),
+                        heading=f"P{party} (ไม่มีคิวหลัก) · ได้เฉพาะคิวการ์ด / Astrocore",
                         icon="🎁",
                     )
 

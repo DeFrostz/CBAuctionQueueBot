@@ -466,7 +466,7 @@ def _astro_party_block(rewards, queue_start, count):
     return [legend, *lines]
 
 
-QUEUELESS_TITLE = "+1 ของปาร์ตี้ที่ไม่มีคิว (ได้เฉพาะของแยก ไม่ได้ขนนก)"
+QUEUELESS_TITLE = "+1 ของปาร์ตี้ที่ไม่มีคิวหลัก (ได้เฉพาะคิวการ์ด / Astrocore ไม่ได้ขนนก)"
 
 
 def _spread_party_rows(rewards):
@@ -510,24 +510,18 @@ def queueless_lines(rows):
 
 def saved_queueless_blocks(guild_id):
     """
-    [(party, lines)] with the positions of every saved +1 that belongs to a
+    [(party, {category: {reward: rows}})] of every saved +1 that belongs to a
     party without a queue, for /queuelist.
     """
     parties = {}
     for row in get_party_extras(guild_id):
-        parties.setdefault(row["party"], []).append(row)
-
-    blocks = []
-    for party, rows in parties.items():
-        lines = []
-        for row in rows:
-            name = "Card" if row["reward_type"] == "CARD" else kind_name(row["reward_type"])
-            lines.append(
-                f"{name} ({SHORT_NAMES.get(row['category'], row['category'])}) : "
-                f"Page {row['page']} : Slot {row['slot']}"
-            )
-        blocks.append((party, lines))
-    return blocks
+        (
+            parties.setdefault(row["party"], {})
+            .setdefault(row["category"], {})
+            .setdefault(row["reward_type"], [])
+            .append(row)
+        )
+    return list(parties.items())
 
 
 def render_party_views(last_queue, spread, queue_start, count, view, header):
@@ -937,20 +931,18 @@ def emperium_extras(guild_id, plan):
     return result
 
 
-def party_extra_lines(extras, party):
-    """Lines for the extras one party gets (empty when it gets none)."""
-    lines = []
-    for page, slot, owner in extras.get("CARD", []):
-        if owner == party:
-            lines.append(f"Card : Page {page} : Slot {slot}")
-
-    mine = {
-        reward: [item for item in extras.get(reward, []) if item[2] == party]
-        for reward in SPREAD_GROUPS["astro"]
-    }
-    for text in _astro_extra_lines(mine, legend=False):
-        lines.append("Astrocore : " + text.split(" : ", 1)[1])
-    return lines
+def party_extra_groups(extras, party):
+    """{reward: rows} of the extras one party gets (empty when it gets none)."""
+    groups = {}
+    for reward, items in extras.items():
+        rows = [
+            {"page": page, "slot": slot}
+            for page, slot, owner in items
+            if owner == party
+        ]
+        if rows:
+            groups[reward] = rows
+    return groups
 
 
 def extra_overview_lines(extras):
