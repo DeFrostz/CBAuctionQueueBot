@@ -298,7 +298,7 @@ def spread_summary_lines(spread, count):
             lines.append(
                 f"↳ {GROUP_TITLES[group]}: "
                 f"{compress_parties(info['queueless_parties'], count)} has no queue "
-                "this war and still gets the +1."
+                "this war and gets only the +1 (no feathers)."
             )
 
     return lines
@@ -466,7 +466,7 @@ def _astro_party_block(rewards, queue_start, count):
     return [legend, *lines]
 
 
-QUEUELESS_TITLE = "+1 ของปาร์ตี้ที่ไม่มีคิว"
+QUEUELESS_TITLE = "+1 ของปาร์ตี้ที่ไม่มีคิว (ได้เฉพาะของแยก ไม่ได้ขนนก)"
 
 
 def _spread_party_rows(rewards):

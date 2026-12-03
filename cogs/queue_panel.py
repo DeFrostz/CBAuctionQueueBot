@@ -27,8 +27,8 @@ CATEGORY_OPTIONS = (
 
 class QueueNumberModal(discord.ui.Modal, title="View Auction Queue"):
     queue_number = discord.ui.TextInput(
-        label="Queue Number",
-        placeholder="Example: 5",
+        label="Queue Number or Party",
+        placeholder="Example: 5 (queue) or P12 (party)",
         required=True,
         min_length=1,
         max_length=6,
@@ -41,15 +41,25 @@ class QueueNumberModal(discord.ui.Modal, title="View Auction Queue"):
         self.category_value = category_value
 
     async def on_submit(self, interaction: discord.Interaction):
-        try:
-            number = int(self.queue_number.value.strip())
+        text = self.queue_number.value.strip().upper()
+        by_party = text.startswith("P")
 
-            if number < 1:
+        try:
+            value = int(text[1:] if by_party else text)
+
+            if value < 1:
                 raise ValueError
 
         except ValueError:
             await interaction.response.send_message(
-                "❌ Please enter a valid queue number greater than 0.",
+                "❌ Please enter a queue number (5) or a party (P12).",
+                ephemeral=True,
+            )
+            return
+
+        if by_party and self.category_value == "Designed Auction":
+            await interaction.response.send_message(
+                "❌ Designed Auction has no parties. Enter a queue number.",
                 ephemeral=True,
             )
             return
@@ -74,8 +84,9 @@ class QueueNumberModal(discord.ui.Modal, title="View Auction Queue"):
             await queue_cog.queuelist.callback(
                 queue_cog,
                 interaction,
-                number,
+                None if by_party else value,
                 category_choice,
+                value if by_party else None,
             )
 
         except Exception as error:
@@ -196,7 +207,8 @@ class QueuePanel(commands.Cog):
             title="📋 Auction Queue",
             description=(
                 "**1.** Click the button for the auction category.\n"
-                "**2.** Enter the **Queue Number** you want to view.\n\n"
+                "**2.** Enter the **Queue Number** you want to view, "
+                "or your party (example: **P12**).\n\n"
                 "🏆 **Guild League / League Prize** are linked and use "
                 "one shared queue sequence.\n"
                 "⚔️ **Emperium Overrun** has its own queue sequence.\n"

@@ -202,18 +202,20 @@ class Queue(commands.Cog):
 
     @discord.app_commands.command(
         name="queuelist",
-        description="View queues by number and/or category",
+        description="View queues by number, party and/or category",
     )
     @discord.app_commands.choices(category=CATEGORY_CHOICES)
     @discord.app_commands.describe(
         number="Optional queue number",
         category="Optional category (All by default)",
+        party="Optional party number: everything that party gets (example: 12 for P12)",
     )
     async def queuelist(
         self,
         interaction: discord.Interaction,
         number: int | None = None,
         category: discord.app_commands.Choice[str] | None = None,
+        party: int | None = None,
     ):
         if interaction.guild is None:
             await interaction.response.send_message(
@@ -223,6 +225,22 @@ class Queue(commands.Cog):
 
         guild_id = str(interaction.guild.id)
         selected_categories = self.get_selected_categories(category)
+
+        if party is not None:
+            error = None
+            plans = [
+                get_party_plan(guild_id, scope) for scope in ("linked", "emperium")
+            ]
+            counts = [plan["party_count"] for plan in plans if plan is not None]
+            if number is not None:
+                error = "❌ Use either a queue number or a party, not both."
+            elif not counts:
+                error = "❌ No party plan is set yet."
+            elif not 1 <= party <= max(counts):
+                error = f"❌ Party must be between 1 and {max(counts)}."
+            if error:
+                await interaction.response.send_message(error, ephemeral=True)
+                return
 
         if number is not None:
             if selected_categories is None:
@@ -272,6 +290,18 @@ class Queue(commands.Cog):
                 .setdefault(reward_type, [])
                 .append(row)
             )
+
+        party_plan = get_party_plan(guild_id)
+        emperium_plan = get_party_plan(guild_id, "emperium")
+
+        def belongs(key):
+            """Whether a queue is shown: always, unless one party was asked for."""
+            if party is None:
+                return True
+            plan = {"LINKED": party_plan, "Emperium Overrun": emperium_plan}.get(key[0])
+            return plan is not None and party_of(
+                key[1], effective_queue_start(plan), plan["party_count"]
+            ) == party
 
         embeds = []
         MAX_FIELDS = 20
@@ -344,14 +374,12 @@ class Queue(commands.Cog):
 
             return current_embed
 
-        party_plan = get_party_plan(guild_id)
-        emperium_plan = get_party_plan(guild_id, "emperium")
         linked_keys = [key for key in queues if key[0] == "LINKED"]
         if linked_keys:
             embed_title = "🏆 Guild League / League Prize"
             embed = create_embed(embed_title)
 
-            for _, queue_no in sorted(linked_keys, key=lambda x: x[1]):
+            for _, queue_no in sorted(filter(belongs, linked_keys), key=lambda x: x[1]):
                 category_groups = queues[("LINKED", queue_no)]
                 value_lines = []
 
@@ -375,16 +403,18 @@ class Queue(commands.Cog):
                     party_label(queue_no, party_plan),
                 )
 
-            # +1 of parties without a queue: only in the full list.
+            # +1 of parties without a queue: not tied to a queue number.
             if number is None:
-                for party, lines in saved_queueless_blocks(guild_id):
+                for owner, lines in saved_queueless_blocks(guild_id):
+                    if party is not None and owner != party:
+                        continue
                     embed = add_queue_to_embeds(
                         embeds,
                         embed,
                         embed_title,
                         0,
                         "\n".join(lines),
-                        heading=f"P{party} (ไม่มีคิว) · +1",
+                        heading=f"P{owner} (ไม่มีคิว) · ได้เฉพาะของแยก",
                         icon="🎁",
                     )
 
@@ -411,7 +441,8 @@ class Queue(commands.Cog):
                 else {}
             )
 
-            for _, queue_no in sorted(category_keys, key=lambda x: x[1]):
+            shown_keys = sorted(filter(belongs, category_keys), key=lambda x: x[1])
+            for _, queue_no in shown_keys:
                 category_groups = queues[(independent_category, queue_no)]
                 reward_groups = category_groups.get(independent_category)
                 if not reward_groups:
@@ -419,16 +450,16 @@ class Queue(commands.Cog):
 
                 value = self.build_queue_value(reward_groups)
                 if extras:
-                    party = party_of(
+                    owner = party_of(
                         queue_no,
                         effective_queue_start(emperium_plan),
                         emperium_plan["party_count"],
                     )
-                    extra_lines = party_extra_lines(extras, party)
+                    extra_lines = party_extra_lines(extras, owner)
                     if extra_lines:
                         value = (
                             (value + "\n\n" if value else "")
-                            + f"🎁 Extra ของ P{party}\n"
+                            + f"🎁 Extra ของ P{owner}\n"
                             + "\n".join(extra_lines)
                         )
                 embed = add_queue_to_embeds(
@@ -442,7 +473,21 @@ class Queue(commands.Cog):
                     else None,
                 )
 
-            if extras and number is None:
+            # One party asked for, without an Emperium queue: only its extras.
+            if party is not None and not shown_keys:
+                own_lines = party_extra_lines(extras, party)
+                if own_lines:
+                    embed = add_queue_to_embeds(
+                        embeds,
+                        embed,
+                        embed_title,
+                        0,
+                        "\n".join(own_lines),
+                        heading=f"P{party} (ไม่มีคิว) · ได้เฉพาะของแยก",
+                        icon="🎁",
+                    )
+
+            if extras and number is None and party is None:
                 embed = add_queue_to_embeds(
                     embeds,
                     embed,
@@ -457,6 +502,12 @@ class Queue(commands.Cog):
                 embeds.append(embed)
 
         if not embeds:
+            if party is not None:
+                await interaction.response.send_message(
+                    f"❌ P{party} has no queue and no separated items in these queues.",
+                    ephemeral=True,
+                )
+                return
             await interaction.response.send_message("❌ No queue data found.")
             return
 
@@ -471,7 +522,7 @@ class Queue(commands.Cog):
                 for e in matching:
                     e.description = f"Auction Queue List\n{note}"
 
-        is_ephemeral = number is not None
+        is_ephemeral = number is not None or party is not None
 
         await interaction.response.send_message(
             embed=embeds[0],
