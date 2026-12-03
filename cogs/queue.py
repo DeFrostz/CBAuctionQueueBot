@@ -24,6 +24,7 @@ from parties import (
     rank_detail_lines,
     rank_names,
     rank_table_lines,
+    saved_queueless_blocks,
 )
 from database import (
     get_party_plan,
@@ -373,6 +374,19 @@ class Queue(commands.Cog):
                     value,
                     party_label(queue_no, party_plan),
                 )
+
+            # +1 of parties without a queue: only in the full list.
+            if number is None:
+                for party, lines in saved_queueless_blocks(guild_id):
+                    embed = add_queue_to_embeds(
+                        embeds,
+                        embed,
+                        embed_title,
+                        0,
+                        "\n".join(lines),
+                        heading=f"P{party} (ไม่มีคิว) · +1",
+                        icon="🎁",
+                    )
 
             if embed.fields:
                 embeds.append(embed)

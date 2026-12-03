@@ -12,6 +12,8 @@ there are; a spread reward is then handed out like this:
   * remainder = what is left. It is handed out as +1 to some queues, one per
                 queue, following the party rotation from the group's start
                 party (Card and Astrocore each have their own pointer).
+                A party without any queue is not skipped: its +1 goes to
+                the party itself ("party items").
                 A pool smaller than the number of queues is just the case
                 with base 0.
   * the party of the last +1 decides where tomorrow's rotation starts.
@@ -36,8 +38,10 @@ from constants import (
 from database import (
     get_max_queue_no,
     get_assigned_count,
+    get_party_extras,
     get_party_plan,
     get_rewards,
+    save_party_extras,
     save_queue_positions_bulk,
     set_last_spread_parties,
     update_party_pointers,
@@ -119,16 +123,18 @@ def compress_parties(parties, count):
 
 def rotation_order(n, last_queue, queue_start, count, start_party):
     """
-    Up to `n` queues in party-rotation order.
+    Up to `n` turns of the party rotation, as (party, queue_no) pairs.
 
-    The first queue is the first queue of `start_party`. Every next queue
-    belongs to the next party: the first free queue of that party after the
-    previous one, wrapping to the top of the list. A party without a free
-    queue is skipped.
+    The first turn belongs to `start_party`, every next one to the next
+    party. A party with queues takes its first free queue after the previous
+    one (wrapping to the top of the list) and is passed over once all of its
+    queues had a turn. A party without any queue keeps its turn, with
+    queue_no None.
     """
     parties = {
         q: party_of(q, queue_start, count) for q in range(1, last_queue + 1)
     }
+    with_queues = set(parties.values())
     used = set()
     order = []
     previous = 0
@@ -136,6 +142,12 @@ def rotation_order(n, last_queue, queue_start, count, start_party):
     misses = 0
 
     while len(order) < n and misses < count:
+        if party not in with_queues:
+            order.append((party, None))
+            party = next_party(party, count)
+            misses = 0
+            continue
+
         candidates = list(range(previous + 1, last_queue + 1)) + list(
             range(1, previous + 1)
         )
@@ -149,7 +161,7 @@ def rotation_order(n, last_queue, queue_start, count, start_party):
             continue
 
         used.add(queue_no)
-        order.append(queue_no)
+        order.append((party, queue_no))
         previous = queue_no
         party = next_party(party, count)
         misses = 0
@@ -165,19 +177,19 @@ def compute_spread(ready, last_queue, queue_start, count, starts):
     starts: {"card": party, "astro": party} rotation start of each group.
 
     Returns {"rewards": {reward: {...}}, "groups": {group: {...}}}.
-    Each reward has total, cap, per_queue (base), bonus (+1 queues), left
-    and assignments {queue_no: [(category, page, slot)]}.
+    Each reward has total, cap, per_queue (base), bonus (number of +1), left,
+    assignments {queue_no: [(category, page, slot)]} and party_items
+    [(category, page, slot, party)] for +1 of parties without a queue.
     """
     rewards_out = {}
     groups_out = {}
 
     for group, rewards in SPREAD_GROUPS.items():
         start_party = starts[group]
+        # A +1 pool is always smaller than the number of queues, so this many
+        # turns are enough for every +1.
         order = rotation_order(last_queue, last_queue, queue_start, count, start_party)
         bonus_allowed = bool(order)
-
-        # Queues the rotation could not reach still get the base.
-        everyone = order + [q for q in range(1, last_queue + 1) if q not in order]
 
         max_bonus = 0
 
@@ -207,12 +219,26 @@ def compute_spread(ready, last_queue, queue_start, count, starts):
             left = remainder - bonus
 
             assignments = {}
+            party_items = []
             taken = 0
-            for index, queue_no in enumerate(everyone):
-                amount = base + (1 if index < bonus else 0)
-                if amount:
-                    assignments[queue_no] = pool[taken : taken + amount]
-                    taken += amount
+            for party, queue_no in order[:bonus]:
+                if queue_no is None:
+                    category, page, slot = pool[taken]
+                    party_items.append((category, page, slot, party))
+                    taken += 1
+                else:
+                    assignments[queue_no] = pool[taken : taken + base + 1]
+                    taken += base + 1
+
+            # Every other queue gets the base: first those later in the
+            # rotation, then any the rotation did not list.
+            rest = [q for _party, q in order[bonus:] if q is not None]
+            listed = {q for _party, q in order}
+            rest += [q for q in range(1, last_queue + 1) if q not in listed]
+            for queue_no in rest:
+                if base:
+                    assignments[queue_no] = pool[taken : taken + base]
+                    taken += base
 
             rewards_out[reward] = {
                 "total": total,
@@ -221,15 +247,16 @@ def compute_spread(ready, last_queue, queue_start, count, starts):
                 "bonus": bonus,
                 "left": left,
                 "assignments": assignments,
+                "party_items": party_items,
             }
             max_bonus = max(max_bonus, bonus)
 
-        bonus_parties = [
-            party_of(q, queue_start, count) for q in order[:max_bonus]
-        ]
+        bonus_parties = [party for party, _queue in order[:max_bonus]]
         groups_out[group] = {
             "start_party": start_party,
-            "first_party": party_of(order[0], queue_start, count) if order else None,
+            "queueless_parties": [
+                party for party, queue_no in order[:max_bonus] if queue_no is None
+            ],
             "bonus_parties": bonus_parties,
             "last_party": bonus_parties[-1] if bonus_parties else None,
         }
@@ -260,17 +287,18 @@ def spread_summary_lines(spread, count):
             parts = [f"{item['per_queue']} per queue"]
             if item["bonus"] > 0:
                 parts.append(
-                    f"+1 on {item['bonus']} queue(s) "
+                    f"+1 x{item['bonus']} "
                     f"({compress_parties(info['bonus_parties'][: item['bonus']], count)})"
                 )
             if item["left"] > 0:
                 parts.append(f"{item['left']} left over")
             lines.append(f"- {title}: " + ", ".join(parts))
 
-        if info["first_party"] is not None and info["first_party"] != info["start_party"]:
+        if info["queueless_parties"]:
             lines.append(
-                f"⚠️ {GROUP_TITLES[group]}: P{info['start_party']} has no queue "
-                f"this war, rotation started at P{info['first_party']}."
+                f"↳ {GROUP_TITLES[group]}: "
+                f"{compress_parties(info['queueless_parties'], count)} has no queue "
+                "this war and still gets the +1."
             )
 
     return lines
@@ -302,12 +330,16 @@ def assign_spread(guild_id, plan, categories):
     )
 
     rows = []
+    party_rows = []
     for reward, item in spread["rewards"].items():
         for queue_no, entries in item["assignments"].items():
             for category, page, slot in entries:
                 rows.append((guild_id, category, queue_no, reward, page, slot))
+        for category, page, slot, party in item["party_items"]:
+            party_rows.append((guild_id, category, party, reward, page, slot))
 
     save_queue_positions_bulk(rows)
+    save_party_extras(party_rows)
 
     set_last_spread_parties(
         guild_id,
@@ -384,13 +416,15 @@ def _chunk_blocks(title, lines, limit=1800):
     return blocks
 
 
-def _items_by_category(assignments, queue_start, count):
-    """{category: [(page, slot, party)]} sorted by page and slot."""
+def _items_by_category(item, queue_start, count):
+    """{category: [(page, slot, party)]} of one reward, sorted by page and slot."""
     result = {category: [] for category in LINKED}
-    for queue_no, entries in assignments.items():
+    for queue_no, entries in item["assignments"].items():
         party = party_of(queue_no, queue_start, count)
         for category, page, slot in entries:
             result.setdefault(category, []).append((page, slot, party))
+    for category, page, slot, party in item["party_items"]:
+        result.setdefault(category, []).append((page, slot, party))
     for items in result.values():
         items.sort()
     return result
@@ -404,10 +438,7 @@ def _astro_party_block(rewards, queue_start, count):
     """
     kinds = SPREAD_GROUPS["astro"]
     abbreviations = {reward: reward.split("_")[1] for reward in kinds}
-    items = {
-        r: _items_by_category(rewards[r]["assignments"], queue_start, count)
-        for r in kinds
-    }
+    items = {r: _items_by_category(rewards[r], queue_start, count) for r in kinds}
 
     lines = []
     for category in LINKED:
@@ -435,6 +466,70 @@ def _astro_party_block(rewards, queue_start, count):
     return [legend, *lines]
 
 
+QUEUELESS_TITLE = "+1 ของปาร์ตี้ที่ไม่มีคิว"
+
+
+def _spread_party_rows(rewards):
+    """Party items of a compute_spread result as (category, party, reward, page, slot)."""
+    return [
+        (category, party, reward, page, slot)
+        for reward, item in rewards.items()
+        for category, page, slot, party in item["party_items"]
+    ]
+
+
+def queueless_lines(rows):
+    """
+    One line per party without a queue, in the style of the queue table.
+
+    rows: (category, party, reward, page, slot) in rotation order.
+    """
+    parties = {}
+    for category, party, reward, page, slot in rows:
+        parties.setdefault(party, []).append((category, reward, page, slot))
+
+    lines = []
+    for party, items in parties.items():
+        text = f"P{party}"
+        for category, reward, page, slot in items:
+            if reward == "CARD":
+                text += (
+                    f" + Card {SHORT_NAMES.get(category, category)}"
+                    f" Page {page} - slot {slot}"
+                )
+        astro = [i for i in items if i[1] in SPREAD_GROUPS["astro"]]
+        if astro:
+            sets = max(
+                sum(1 for i in astro if i[1] == reward)
+                for reward in SPREAD_GROUPS["astro"]
+            )
+            text += f" + Astrocore {sets} {'set' if sets == 1 else 'sets'} (4 ประเภท)"
+        lines.append(text)
+    return lines
+
+
+def saved_queueless_blocks(guild_id):
+    """
+    [(party, lines)] with the positions of every saved +1 that belongs to a
+    party without a queue, for /queuelist.
+    """
+    parties = {}
+    for row in get_party_extras(guild_id):
+        parties.setdefault(row["party"], []).append(row)
+
+    blocks = []
+    for party, rows in parties.items():
+        lines = []
+        for row in rows:
+            name = "Card" if row["reward_type"] == "CARD" else kind_name(row["reward_type"])
+            lines.append(
+                f"{name} ({SHORT_NAMES.get(row['category'], row['category'])}) : "
+                f"Page {row['page']} : Slot {row['slot']}"
+            )
+        blocks.append((party, lines))
+    return blocks
+
+
 def render_party_views(last_queue, spread, queue_start, count, view, header):
     """
     Text messages for the party plan.
@@ -453,7 +548,7 @@ def render_party_views(last_queue, spread, queue_start, count, view, header):
 
     if view in ("card", "both"):
         lines = []
-        items = _items_by_category(rewards["CARD"]["assignments"], queue_start, count)
+        items = _items_by_category(rewards["CARD"], queue_start, count)
         for category in LINKED:
             lines.append(category)
             if not items[category]:
@@ -485,6 +580,9 @@ def render_party_views(last_queue, spread, queue_start, count, view, header):
             if sets:
                 text += f" + Astrocore {sets} {'set' if sets == 1 else 'sets'} (4 ประเภท)"
             lines.append(text)
+        queueless = queueless_lines(_spread_party_rows(rewards))
+        if queueless:
+            lines.extend(["", QUEUELESS_TITLE, *queueless])
         add_section(_chunk_blocks("queue - party", lines))
 
     return messages

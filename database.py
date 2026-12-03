@@ -120,6 +120,20 @@ def init_database():
         )
         """)
 
+    # Card / Astrocore "+1" of a party that has no queue this war. They live
+    # and die together with the generated queues.
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS party_extra (
+        guild_id TEXT,
+        category TEXT,
+        party INTEGER,
+        reward_type TEXT,
+        page INTEGER,
+        slot INTEGER,
+        PRIMARY KEY (guild_id, category, reward_type, page, slot)
+    )
+    """)
+
     # Party plan: which party each Guild League / League Prize queue belongs
     # to, and where the next Card goes. Rows are never touched by the reward
     # or queue tables.
@@ -226,13 +240,14 @@ def get_rewards(guild_id, category=CATEGORIES[0]):
 
 def clear_queue(guild_id, category=None):
     conn = get_connection()
-    if category is None:
-        conn.execute("DELETE FROM queue_plan WHERE guild_id= ?", (guild_id,))
-    else:
-        conn.execute(
-            "DELETE FROM queue_plan WHERE guild_id= ? AND category= ?",
-            (guild_id, category),
-        )
+    for table in ("queue_plan", "party_extra"):
+        if category is None:
+            conn.execute(f"DELETE FROM {table} WHERE guild_id= ?", (guild_id,))
+        else:
+            conn.execute(
+                f"DELETE FROM {table} WHERE guild_id= ? AND category= ?",
+                (guild_id, category),
+            )
     conn.commit()
     conn.close()
 
@@ -263,6 +278,29 @@ def save_queue_positions_bulk(positions):
     )
     conn.commit()
     conn.close()
+
+
+def save_party_extras(rows):
+    """rows: tuples (guild_id, category, party, reward_type, page, slot)."""
+    if not rows:
+        return
+    conn = get_connection()
+    conn.executemany(
+        "INSERT INTO party_extra (guild_id, category, party, reward_type, page, slot) VALUES (?,?,?,?,?,?)",
+        rows,
+    )
+    conn.commit()
+    conn.close()
+
+
+def get_party_extras(guild_id):
+    """Saved party items, in the order they were handed out."""
+    conn = get_connection()
+    result = conn.execute(
+        "SELECT * FROM party_extra WHERE guild_id=? ORDER BY rowid", (guild_id,)
+    ).fetchall()
+    conn.close()
+    return result
 
 
 def get_queue(guild_id, queue_no, category=None):
@@ -315,9 +353,12 @@ def get_queue_count(guild_id, category=None):
 
 def get_assigned_count(guild_id, category, reward_type):
     conn = get_connection()
+    # Items given to a party without a queue are handed out too.
     result = conn.execute(
-        "SELECT COUNT(*) FROM queue_plan WHERE guild_id=? AND category=? AND reward_type=?",
-        (guild_id, category, reward_type),
+        "SELECT "
+        "(SELECT COUNT(*) FROM queue_plan WHERE guild_id=? AND category=? AND reward_type=?) + "
+        "(SELECT COUNT(*) FROM party_extra WHERE guild_id=? AND category=? AND reward_type=?)",
+        (guild_id, category, reward_type) * 2,
     ).fetchone()
     conn.close()
     return result[0]
