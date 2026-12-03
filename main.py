@@ -18,35 +18,44 @@ SYNC_GUILD_IDS = os.environ.get("SYNC_GUILD_IDS")
 
 
 async def sync_guild_commands(guild):
-    bot.tree.copy_global_to(guild=guild)
-    synced = await bot.tree.sync(guild=guild)
-    print(
-        f"Synced {len(synced)} commands to {getattr(guild, 'name', guild)} ({getattr(guild, 'id', guild)})"
-    )
-
-
-async def sync_to_guild_id(guild_id_str: str):
-    """Force a guild-scoped sync using an ID string from env var. Useful for dev/testing so commands appear immediately."""
+    """Register the commands in one server. Returns True on success."""
+    name = getattr(guild, "name", "guild")
     try:
-        gid = int(guild_id_str)
+        bot.tree.copy_global_to(guild=guild)
+        synced = await bot.tree.sync(guild=guild)
     except Exception as e:
-        print(f"SYNC_GUILD_ID is invalid: {e}")
+        print(f"Failed to sync commands to {name} ({guild.id}): {e}")
+        return False
+    print(f"Synced {len(synced)} commands to {name} ({guild.id})")
+    return True
+
+
+def extra_guilds():
+    """Servers named in SYNC_GUILD_ID / SYNC_GUILD_IDS (comma-separated)."""
+    text = SYNC_GUILD_IDS or SYNC_GUILD_ID or ""
+    guilds = []
+    for part in (s.strip() for s in text.split(",")):
+        if not part:
+            continue
+        if not part.isdigit():
+            print(f"SYNC_GUILD_ID is invalid: {part}")
+            continue
+        guilds.append(discord.Object(id=int(part)))
+    return guilds
+
+
+async def remove_global_commands():
+    """
+    Delete the global copy on Discord, otherwise every command is listed twice
+    next to the server copy. The command definitions in the bot stay, so new
+    servers can still be synced.
+    """
+    try:
+        await bot.http.bulk_upsert_global_commands(bot.application_id, [])
+    except Exception as e:
+        print(f"Failed to remove global commands: {e}")
         return
-    # Create a lightweight Guild-like object for logging (we may not have the full Guild until the bot is in it)
-    obj = discord.Object(id=gid)
-    try:
-        bot.tree.copy_global_to(guild=obj)
-        synced = await bot.tree.sync(guild=obj)
-        print(f"Synced {len(synced)} commands to guild id {gid}")
-    except Exception as e:
-        print(f"Failed to sync commands to guild id {gid}: {e}")
-
-
-async def sync_to_guild_ids(guild_ids_str: str):
-    """Accepts a comma-separated list of guild IDs and attempts to sync each."""
-    ids = [s.strip() for s in guild_ids_str.split(",") if s.strip()]
-    for gid_str in ids:
-        await sync_to_guild_id(gid_str)
+    print("Removed global commands (commands are registered per server)")
 
 
 @bot.event
@@ -62,27 +71,22 @@ async def on_ready():
     if commands_synced:
         return
 
-    # ⭐ Sync global commands
-    global_synced = await bot.tree.sync()
-    print(f"Synced {len(global_synced)} global commands")
+    # Commands are registered per server only: they show up immediately and,
+    # without a global copy, only once.
+    connected = {guild.id: guild for guild in bot.guilds}
+    results = [await sync_guild_commands(guild) for guild in connected.values()]
 
-    # If a specific SYNC_GUILD_ID or SYNC_GUILD_IDS is set, force a sync to that guild(s) for immediate testing
-    if SYNC_GUILD_IDS:
-        await sync_to_guild_ids(SYNC_GUILD_IDS)
-        commands_synced = True
-        return
+    for guild in extra_guilds():
+        if guild.id not in connected:
+            await sync_guild_commands(guild)
 
-    if SYNC_GUILD_ID:
-        await sync_to_guild_id(SYNC_GUILD_ID)
-        commands_synced = True
-        return
-
-    if not bot.guilds:
+    if not results:
         print("No Discord servers found for this bot")
         return
 
-    for guild in bot.guilds:
-        await sync_guild_commands(guild)
+    # Keep the global copy while any server could not be synced.
+    if all(results):
+        await remove_global_commands()
 
     commands_synced = True
 
