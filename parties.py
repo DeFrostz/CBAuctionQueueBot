@@ -528,7 +528,8 @@ def render_party_views(last_queue, spread, queue_start, count, view, header):
     """
     Text messages for the party plan.
 
-    view: "queue" (queue - party table), "card", "astro" or "both" (all).
+    view: "queue" (queue - party table), "queue_only" (just queue - party,
+    without Card / Astrocore), "card", "astro" or "both" (all).
     """
     rewards = spread["rewards"]
     width = max(2, len(str(last_queue)))
@@ -556,6 +557,13 @@ def render_party_views(last_queue, spread, queue_start, count, view, header):
         lines = _astro_party_block(rewards, queue_start, count)
         if lines:
             add_section(_chunk_blocks("Astrocore", lines))
+
+    if view == "queue_only":
+        lines = [
+            f"{q:0{width}d} - P{party_of(q, queue_start, count)}"
+            for q in range(1, last_queue + 1)
+        ]
+        add_section(_chunk_blocks("queue - party", lines))
 
     if view in ("queue", "both"):
         lines = []
@@ -632,7 +640,7 @@ def preview_party_plan(guild_id, plan, view, header):
     ):
         notes.append(
             "Astrocore: no stock is set for Guild League / League Prize, so it is "
-            "not shown. Use /setrank, or the Astrocore fields of /setallstock."
+            "not shown. Use /setrank, or the astrocore field of /setallstock."
         )
 
     return {

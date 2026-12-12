@@ -351,6 +351,7 @@ class Admin(commands.Cog):
         view=[
             discord.app_commands.Choice(name="All", value="both"),
             discord.app_commands.Choice(name="Queue - party table", value="queue"),
+            discord.app_commands.Choice(name="Queue - party only", value="queue_only"),
             discord.app_commands.Choice(name="Card per party", value="card"),
             discord.app_commands.Choice(name="Astrocore per party", value="astro"),
         ]
