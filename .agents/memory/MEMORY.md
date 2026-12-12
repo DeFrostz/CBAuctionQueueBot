@@ -1,2 +1,0 @@
-- [Python import analysis](python-import-analysis.md) — point Pyright at Replit's project-local site-packages when editor imports are unresolved.
-- [Reward labels](reward-labels.md) — use the new visible names while preserving stable internal reward keys.
