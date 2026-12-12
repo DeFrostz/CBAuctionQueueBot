@@ -14,6 +14,7 @@ from constants import (
     REQUIRED_REWARDS,
     REWARD_NAMES,
     REWARD_TYPES,
+    SPREAD_GROUPS,
     SPREAD_REWARDS,
     emperium_rank_values,
     rank_values,
@@ -76,10 +77,7 @@ class Admin(commands.Cog):
     @discord.app_commands.describe(
         card="Total Card stock", light_dark="Total Light-Dark stock",
         time_space="Total Time-Space stock",
-        destroyer_stardust="Total Destroyer Stardust Pack stock (leave empty to keep current)",
-        destroyer_starcore="Total Destroyer Starcore stock (leave empty to keep current)",
-        guardian_stardust="Total Guardian Stardust Pack stock (leave empty to keep current)",
-        guardian_starcore="Total Guardian Starcore stock (leave empty to keep current)",
+        astrocore="Total stock of each Astrocore kind, all 4 kinds get the same (leave empty to keep current)",
         category="Which category to apply (All by default)",
     )
     async def setallstock(
@@ -88,10 +86,7 @@ class Admin(commands.Cog):
         card: int,
         light_dark: int,
         time_space: int,
-        destroyer_stardust: int | None = None,
-        destroyer_starcore: int | None = None,
-        guardian_stardust: int | None = None,
-        guardian_starcore: int | None = None,
+        astrocore: int | None = None,
         category: discord.app_commands.Choice[str] | None = None,
     ):
         if interaction.guild is None:
@@ -101,11 +96,10 @@ class Admin(commands.Cog):
             "CARD": card,
             "FEATHER_S": light_dark,
             "FEATHER_A": time_space,
-            "ASTRO_DS": destroyer_stardust,
-            "ASTRO_DC": destroyer_starcore,
-            "ASTRO_GS": guardian_stardust,
-            "ASTRO_GC": guardian_starcore,
         }
+        if astrocore is not None:
+            for reward in SPREAD_GROUPS["astro"]:
+                stock_values[reward] = astrocore
         # Optional rewards that were left empty are not touched.
         stock_values = {r: v for r, v in stock_values.items() if v is not None}
         if any(stock < 0 for stock in stock_values.values()):
@@ -128,10 +122,7 @@ class Admin(commands.Cog):
         card="Card amount per queue (0 = Extra only)",
         light_dark="Light-Dark amount per queue (0 = Extra only)",
         time_space="Time-Space amount per queue (0 = Extra only)",
-        destroyer_stardust="Destroyer Stardust Pack per queue (0 = Extra only, empty = keep current)",
-        destroyer_starcore="Destroyer Starcore per queue (0 = Extra only, empty = keep current)",
-        guardian_stardust="Guardian Stardust Pack per queue (0 = Extra only, empty = keep current)",
-        guardian_starcore="Guardian Starcore per queue (0 = Extra only, empty = keep current)",
+        astrocore="Each Astrocore kind per queue, all 4 kinds get the same (0 = Extra only, empty = keep current)",
         category="Which category to apply. Guild League / League Prize are linked.",
     )
     async def setalllimit(
@@ -140,10 +131,7 @@ class Admin(commands.Cog):
         card: int,
         light_dark: int,
         time_space: int,
-        destroyer_stardust: int | None = None,
-        destroyer_starcore: int | None = None,
-        guardian_stardust: int | None = None,
-        guardian_starcore: int | None = None,
+        astrocore: int | None = None,
         category: discord.app_commands.Choice[str] | None = None,
     ):
         if interaction.guild is None:
@@ -153,11 +141,10 @@ class Admin(commands.Cog):
             "CARD": card,
             "FEATHER_S": light_dark,
             "FEATHER_A": time_space,
-            "ASTRO_DS": destroyer_stardust,
-            "ASTRO_DC": destroyer_starcore,
-            "ASTRO_GS": guardian_stardust,
-            "ASTRO_GC": guardian_starcore,
         }
+        if astrocore is not None:
+            for reward in SPREAD_GROUPS["astro"]:
+                limit_values[reward] = astrocore
         # Optional rewards that were left empty are not touched.
         limit_values = {r: v for r, v in limit_values.items() if v is not None}
         if any(limit < 0 for limit in limit_values.values()):
