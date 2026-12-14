@@ -97,7 +97,9 @@ async def on_guild_join(guild):
 
 
 async def load_extensions():
-    await bot.load_extension("cogs.admin")
+    await bot.load_extension("cogs.config_commands")
+    await bot.load_extension("cogs.party_commands")
+    await bot.load_extension("cogs.generate")
     await bot.load_extension("cogs.queue")
     await bot.load_extension("cogs.queue_panel")
     # Load last so all slash commands already exist before checks are attached.
