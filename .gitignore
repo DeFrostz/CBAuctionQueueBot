@@ -8,8 +8,3 @@ data/*.db-shm
 __pycache__/
 *.pyc
 .env
-
-# Replit
-.pythonlibs/
-.cache/
-.upm/
