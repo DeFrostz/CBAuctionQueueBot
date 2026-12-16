@@ -115,7 +115,15 @@ async def main():
         await bot.start(TOKEN)
 
 
-if __name__ == "__main__":
+def run():
+    """Start the bot. Ctrl+C / the Stop button ends it quietly."""
     import asyncio
 
-    asyncio.run(main())
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        print("Bot stopped")
+
+
+if __name__ == "__main__":
+    run()
