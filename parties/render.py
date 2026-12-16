@@ -94,6 +94,32 @@ def _spread_party_rows(rewards):
     ]
 
 
+def _card_text(cards):
+    """
+    " + Card GL Page 1 - slot 1, Page 1 - slot 2 + Card LP Page 6 - slot 1"
+
+    cards: [(category, page, slot)]. Cards of the same category that follow
+    each other share one "+ Card XX" so the line stays short.
+    """
+    text = ""
+    last_category = None
+    for category, page, slot in cards:
+        place = f"Page {page} - slot {slot}"
+        if category == last_category:
+            text += f", {place}"
+        else:
+            text += f" + Card {SHORT_NAMES.get(category, category)} {place}"
+            last_category = category
+    return text
+
+
+def _astro_text(sets):
+    return f" + Astrocore {sets} {'set' if sets == 1 else 'sets'}"
+
+
+ASTRO_SET_NOTE = "Astrocore 1 set = ครบ 4 ประเภท"
+
+
 def queueless_lines(rows):
     """
     One line per party without a queue, in the style of the queue table.
@@ -107,19 +133,16 @@ def queueless_lines(rows):
     lines = []
     for party, items in parties.items():
         text = f"P{party}"
-        for category, reward, page, slot in items:
-            if reward == "CARD":
-                text += (
-                    f" + Card {SHORT_NAMES.get(category, category)}"
-                    f" Page {page} - slot {slot}"
-                )
+        text += _card_text(
+            [(category, page, slot) for category, reward, page, slot in items if reward == "CARD"]
+        )
         astro = [i for i in items if i[1] in SPREAD_GROUPS["astro"]]
         if astro:
             sets = max(
                 sum(1 for i in astro if i[1] == reward)
                 for reward in SPREAD_GROUPS["astro"]
             )
-            text += f" + Astrocore {sets} {'set' if sets == 1 else 'sets'} (4 ประเภท)"
+            text += _astro_text(sets)
         lines.append(text)
     return lines
 
@@ -167,24 +190,26 @@ def render_party_views(last_queue, spread, queue_start, count, view, header):
 
     if view in ("queue", "both"):
         lines = []
+        has_astro = False
         card = rewards["CARD"]["assignments"]
         for q in range(1, last_queue + 1):
             text = f"{q:0{width}d} - P{party_of(q, queue_start, count)}"
-            for category, page, slot in card.get(q, []):
-                text += (
-                    f" + Card {SHORT_NAMES.get(category, category)}"
-                    f" Page {page} - slot {slot}"
-                )
+            text += _card_text(card.get(q, []))
             sets = max(
                 (len(rewards[r]["assignments"].get(q, [])) for r in SPREAD_GROUPS["astro"]),
                 default=0,
             )
             if sets:
-                text += f" + Astrocore {sets} {'set' if sets == 1 else 'sets'} (4 ประเภท)"
+                text += _astro_text(sets)
+                has_astro = True
             lines.append(text)
         queueless = queueless_lines(_spread_party_rows(rewards))
         if queueless:
             lines.extend(["", QUEUELESS_TITLE, *queueless])
+            has_astro = has_astro or any("Astrocore" in line for line in queueless)
+        if has_astro:
+            # Said once here instead of "(4 ประเภท)" on every line.
+            lines = [ASTRO_SET_NOTE, *lines]
         add_section(_chunk_blocks("queue - party", lines))
 
     return messages
