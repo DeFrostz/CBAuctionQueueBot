@@ -27,6 +27,7 @@ from parties import (
     saved_queueless_blocks,
 )
 from database import (
+    get_max_queue_no,
     get_party_plan,
     get_all_queue,
     get_queue,
@@ -404,18 +405,33 @@ class Queue(commands.Cog):
                     party_label(queue_no, party_plan),
                 )
 
-            # +1 of parties without a queue: not tied to a queue number.
+            # Separate +1 items: not tied to a queue number. Parties without a
+            # queue get only these; parties with a queue get them on top.
             if number is None:
+                with_queue = set()
+                if party_plan is not None:
+                    with_queue = {
+                        party_of(
+                            queue_no,
+                            effective_queue_start(party_plan),
+                            party_plan["party_count"],
+                        )
+                        for queue_no in range(1, get_max_queue_no(guild_id, LINKED) + 1)
+                    }
                 for owner, category_groups in saved_queueless_blocks(guild_id):
                     if party is not None and owner != party:
                         continue
+                    if owner in with_queue:
+                        heading = f"P{owner} · +1 แยกนอกคิว (Card / Astrocore)"
+                    else:
+                        heading = f"P{owner} (ไม่มีคิวหลัก) · ได้เฉพาะคิวการ์ด / Astrocore"
                     embed = add_queue_to_embeds(
                         embeds,
                         embed,
                         embed_title,
                         0,
                         self.build_linked_value(category_groups),
-                        heading=f"P{owner} (ไม่มีคิวหลัก) · ได้เฉพาะคิวการ์ด / Astrocore",
+                        heading=heading,
                         icon="🎁",
                     )
 

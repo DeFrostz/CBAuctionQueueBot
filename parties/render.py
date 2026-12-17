@@ -82,7 +82,7 @@ def _astro_party_block(rewards, queue_start, count):
     return [legend, *lines]
 
 
-QUEUELESS_TITLE = "+1 ของปาร์ตี้ที่ไม่มีคิวหลัก (ได้เฉพาะคิวการ์ด / Astrocore ไม่ได้ขนนก)"
+QUEUELESS_TITLE = "+1 แยกนอกคิว (ปาร์ตี้ที่ไม่มีคิวหลักได้เฉพาะส่วนนี้ ไม่ได้ขนนก)"
 
 
 def _spread_party_rows(rewards):

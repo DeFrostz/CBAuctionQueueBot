@@ -145,8 +145,9 @@ def compute_spread(ready, last_queue, queue_start, count, starts):
 
     for group, rewards in SPREAD_GROUPS.items():
         start_party = starts[group]
-        # A +1 pool is always smaller than the number of queues, so this many
-        # turns are enough for every +1.
+        # A +1 pool is smaller than the number of queues, so this many turns
+        # are enough for every +1. What does not fit in the queues (they are at
+        # their limit) is handed out as separate items, see below.
         order = rotation_order(last_queue, last_queue, queue_start, count, start_party)
         bonus_allowed = bool(order)
 
@@ -199,25 +200,51 @@ def compute_spread(ready, last_queue, queue_start, count, starts):
                     assignments[queue_no] = pool[taken : taken + base]
                     taken += base
 
+            # What the queues cannot take (they are at their limit) is handed
+            # out as separate items, one per turn of the same rotation:
+            # every party counts, with or without a queue. It goes on after
+            # the last +1, or starts at the group's start party.
+            separate_parties = []
+            if left > 0 and count > 0:
+                if bonus > 0:
+                    separate_start = next_party(order[bonus - 1][0], count)
+                else:
+                    separate_start = start_party
+                for k, (category, page, slot) in enumerate(pool[taken:]):
+                    party = (separate_start - 1 + k) % count + 1
+                    party_items.append((category, page, slot, party))
+                    separate_parties.append(party)
+                left = 0
+
             rewards_out[reward] = {
                 "total": total,
                 "cap": cap,
                 "per_queue": base,
                 "bonus": bonus,
                 "left": left,
+                "separate": len(separate_parties),
+                "separate_parties": separate_parties,
                 "assignments": assignments,
                 "party_items": party_items,
             }
             max_bonus = max(max_bonus, bonus)
 
         bonus_parties = [party for party, _queue in order[:max_bonus]]
+        longest_separate = max(
+            (rewards_out[r]["separate_parties"] for r in rewards), key=len
+        )
+        last_party = None
+        if longest_separate:
+            last_party = longest_separate[-1]
+        elif bonus_parties:
+            last_party = bonus_parties[-1]
         groups_out[group] = {
             "start_party": start_party,
             "queueless_parties": [
                 party for party, queue_no in order[:max_bonus] if queue_no is None
             ],
             "bonus_parties": bonus_parties,
-            "last_party": bonus_parties[-1] if bonus_parties else None,
+            "last_party": last_party,
         }
 
     return {"rewards": rewards_out, "groups": groups_out}
@@ -233,7 +260,10 @@ def spread_summary_lines(spread, count):
         if all(item["total"] == 0 for item in shown):
             continue
 
-        signature = {(i["per_queue"], i["bonus"], i["left"], i["total"]) for i in shown}
+        signature = {
+            (i["per_queue"], i["bonus"], i["left"], i["separate"], i["total"])
+            for i in shown
+        }
         if len(signature) == 1:
             entries = [(GROUP_TITLES[group], shown[0])]
         else:
@@ -248,6 +278,11 @@ def spread_summary_lines(spread, count):
                 parts.append(
                     f"+1 x{item['bonus']} "
                     f"({compress_parties(info['bonus_parties'][: item['bonus']], count)})"
+                )
+            if item["separate"] > 0:
+                parts.append(
+                    f"separate +1 x{item['separate']} "
+                    f"({compress_parties(item['separate_parties'], count)})"
                 )
             if item["left"] > 0:
                 parts.append(f"{item['left']} left over")

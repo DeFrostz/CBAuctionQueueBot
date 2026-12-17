@@ -133,11 +133,24 @@ def rank_table_lines(area):
 def _spread_phrase(item, gl, unit):
     """Words for 'everyone gets N, and the remainder goes ...'."""
     base = item["per_queue"]
-    extra = item["extra"] if "extra" in item else item["bonus"] + item["left"]
     if gl:
-        tail = f"เศษ +1 ให้ {extra} คิว"
-        only = f"+1 ให้ {extra} คิว"
+        # +1 inside queues, and separate items for what the limit leaves out.
+        extra = item["bonus"] + item["separate"] + item["left"]
+        tail_parts = []
+        only_parts = []
+        if item["bonus"]:
+            tail_parts.append(f"เศษ +1 ให้ {item['bonus']} คิว")
+            only_parts.append(f"+1 ให้ {item['bonus']} คิว")
+        if item["separate"]:
+            tail_parts.append(f"แจกแยกให้ปาร์ตี้ {item['separate']} {unit}")
+            only_parts.append(f"แจกแยกให้ปาร์ตี้ {item['separate']} {unit}")
+        if item["left"]:
+            tail_parts.append(f"เหลือ {item['left']} {unit}")
+            only_parts.append(f"เหลือ {item['left']} {unit}")
+        tail = ", ".join(tail_parts)
+        only = ", ".join(only_parts)
     else:
+        extra = item["extra"]
         tail = f"Extra {extra} {unit}"
         only = f"Extra {extra} {unit}"
     if base and extra:
