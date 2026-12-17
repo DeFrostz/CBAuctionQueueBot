@@ -86,7 +86,7 @@ SPREAD_REWARDS = tuple(
 # pool  = Auction Reward: (Card, Light-Dark, Time-Space, Astrocore of each kind)
 # limit = Auction Limit : same order, amount one queue may take
 RANK_TABLE = (
-    ("Peak King",       (23, 90, 105, 10), (3, 10, 10, 4)),
+    ("Peak King",       (30, 90, 105, 10), (3, 10, 10, 4)),
     ("Supreme Warband", (21, 87, 105, 10), (3, 9, 10, 4)),
     ("Honor Soul",      (20, 84, 105, 9),  (3, 9, 10, 4)),
     ("The Chosen One",  (19, 81, 105, 9),  (2, 8, 10, 4)),
