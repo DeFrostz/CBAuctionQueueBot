@@ -2,6 +2,7 @@
 
 from constants import (
     LINKED,
+    REWARD_TYPES,
     SPREAD_GROUPS,
     SPREAD_REWARDS,
 )
@@ -141,6 +142,21 @@ def saved_queueless_blocks(guild_id):
             .append(row)
         )
     return list(parties.items())
+
+
+def linked_condition(guild_id):
+    """
+    "Win" when Guild League and League Prize have the same pool for every
+    reward, "Lose" when any pool differs (League Prize lowered after a loss).
+    """
+    pools = []
+    for category in LINKED:
+        stock = {
+            row["reward_type"]: int(row["stock"])
+            for row in get_rewards(guild_id, category)
+        }
+        pools.append({reward: stock.get(reward, 0) for reward in REWARD_TYPES})
+    return "Win" if pools[0] == pools[1] else "Lose"
 
 
 def preview_party_plan(guild_id, plan, view, header):

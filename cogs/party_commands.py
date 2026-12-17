@@ -17,6 +17,7 @@ from parties import (
     build_party_note,
     end_day,
     group_start,
+    linked_condition,
     preview_party_plan,
 )
 
@@ -232,11 +233,16 @@ class PartyCommands(commands.Cog):
             await interaction.response.send_message("❌ No party plan yet. Use /setparty first.", ephemeral=True)
             return
         date = date.strip()
-        # The plan is always posted as the "Win" case.
-        header = f"{date} condition Win"
+        # Win when Guild League and League Prize pools are equal, Lose otherwise.
+        condition = linked_condition(guild_id)
+        header = f"{date} condition {condition}"
         result = preview_party_plan(
             guild_id, plan, view.value if view is not None else "both", header
         )
+        if condition == "Lose" and "error" not in result:
+            result["notes"].append(
+                "Condition Lose: the Guild League and League Prize pools are not equal."
+            )
         if "error" in result:
             lines = ["❌ Nothing to calculate yet. Set stock and limits for Guild League / League Prize first."]
             if result["notes"]:
