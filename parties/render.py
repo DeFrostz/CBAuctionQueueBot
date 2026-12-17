@@ -6,6 +6,7 @@ from constants import (
 )
 from .rotation import (
     SHORT_NAMES,
+    compress_parties,
     kind_name,
     party_of,
 )
@@ -186,6 +187,19 @@ def render_party_views(last_queue, spread, queue_start, count, view, header):
             f"{q:0{width}d} - P{party_of(q, queue_start, count)}"
             for q in range(1, last_queue + 1)
         ]
+        # Parties that get Card / Astrocore but have no queue are not in the
+        # table above, so say so in one line.
+        with_queue = {party_of(q, queue_start, count) for q in range(1, last_queue + 1)}
+        receiving = {row[1] for row in _spread_party_rows(rewards)} - with_queue
+        if receiving:
+            ordered = sorted(receiving, key=lambda p: (p - queue_start) % count)
+            lines.extend(
+                [
+                    "",
+                    f"ไม่มีคิวหลัก: {compress_parties(ordered, count)} "
+                    "(ได้เฉพาะ Card / Astrocore)",
+                ]
+            )
         add_section(_chunk_blocks("queue - party", lines))
 
     if view in ("queue", "both"):
