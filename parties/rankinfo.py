@@ -213,7 +213,7 @@ def rank_detail_lines(area, rank_name):
 
     left = outcome["feather_left"]
     if left["FEATHER_S"] or left["FEATHER_A"]:
-        lines.append(f"ขนนกเหลือ (Extra ไม่แจก): ขนนกขาว {left['FEATHER_S']} / ขนนกดำแดง {left['FEATHER_A']}")
+        lines.append(f"ขนนกเหลือ: ขนนกขาว {left['FEATHER_S']} / ขนนกดำแดง {left['FEATHER_A']}")
     else:
         lines.append("ขนนกเหลือ: ไม่มี")
 
