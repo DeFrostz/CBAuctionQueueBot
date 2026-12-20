@@ -98,6 +98,17 @@ async def queuelist_check(interaction: discord.Interaction) -> bool:
     return False
 
 
+async def _reply_privately(interaction: discord.Interaction, message: str):
+    """Send an ephemeral reply; if Discord refuses it, log one short line."""
+    try:
+        if interaction.response.is_done():
+            await interaction.followup.send(message, ephemeral=True)
+        else:
+            await interaction.response.send_message(message, ephemeral=True)
+    except discord.HTTPException as e:
+        print(f"Could not send the error reply (HTTP {e.status})")
+
+
 async def global_app_command_error(
     interaction: discord.Interaction,
     error: app_commands.AppCommandError,
@@ -107,27 +118,21 @@ async def global_app_command_error(
         if interaction.response.is_done():
             return
 
-        await interaction.response.send_message(
-            "❌ You do not have permission to use this command.",
-            ephemeral=True,
-        )
+        await _reply_privately(interaction, "❌ You do not have permission to use this command.")
         return
 
-    # Keep unexpected command errors private as well.
-    print(f"Application command error: {error}")
-
-    message = "❌ An unexpected error occurred while running this command."
-
-    if interaction.response.is_done():
-        await interaction.followup.send(
-            message,
-            ephemeral=True,
-        )
+    # Keep unexpected command errors private as well. A rejected request (for
+    # example a rate limit) can carry a whole web page, so only its status is logged.
+    original = getattr(error, "original", error)
+    if isinstance(original, discord.HTTPException):
+        command = getattr(interaction.command, "name", "?")
+        print(f"Application command error in /{command}: HTTP {original.status} {original.code}")
+        if original.status == 429:
+            return  # Discord is limiting this host, a reply would fail too
     else:
-        await interaction.response.send_message(
-            message,
-            ephemeral=True,
-        )
+        print(f"Application command error: {error}")
+
+    await _reply_privately(interaction, "❌ An unexpected error occurred while running this command.")
 
 
 class Permissions(commands.Cog):
