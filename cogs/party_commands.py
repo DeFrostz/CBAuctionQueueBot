@@ -22,6 +22,30 @@ from parties import (
 )
 
 
+# One Discord message holds at most 10 embeds and 6000 characters of embed text.
+# Packing the plan into the first reply means it still shows in full when the
+# follow-up requests of the host are being rate limited.
+EMBED_MAX_COUNT = 10
+EMBED_MAX_CHARS = 5900
+
+
+async def send_plan_messages(interaction, messages):
+    """Reply with as much of the plan as fits in one message; the rest as follow-ups."""
+    packed, size = [], 0
+    for message in messages:
+        if len(packed) >= EMBED_MAX_COUNT or size + len(message) > EMBED_MAX_CHARS:
+            break
+        packed.append(message)
+        size += len(message)
+    if not packed:
+        packed = messages[:1]
+    await interaction.response.send_message(
+        embeds=[discord.Embed(description=message) for message in packed]
+    )
+    for message in messages[len(packed):]:
+        await interaction.followup.send(message)
+
+
 AREA_TITLES = {"linked": "Guild League / League Prize", "emperium": "Emperium Overrun"}
 SET_PARTY_COMMANDS = {"linked": "/setparty", "emperium": "/emperiumsetparty"}
 
@@ -257,9 +281,7 @@ class PartyCommands(commands.Cog):
                 "\n".join(f"ℹ️ {note}" for note in result["notes"]), ephemeral=True
             )
             return
-        await interaction.response.send_message(messages[0])
-        for message in messages[1:]:
-            await interaction.followup.send(message)
+        await send_plan_messages(interaction, messages)
         # Remarks are only for the person who ran the command.
         await interaction.followup.send("\n".join(f"ℹ️ {note}" for note in result["notes"]), ephemeral=True)
 
@@ -307,9 +329,7 @@ class PartyCommands(commands.Cog):
             view.value if view is not None else "all",
             date.strip(),
         )
-        await interaction.response.send_message(messages[0])
-        for message in messages[1:]:
-            await interaction.followup.send(message)
+        await send_plan_messages(interaction, messages)
         await interaction.followup.send(
             f"ℹ️ Queue 1 = P{plan['queue_start']}, Card extras start at P{starts['card']}, "
             f"Astrocore extras start at P{starts['astro']}. Preview only, nothing was saved.",
