@@ -200,6 +200,21 @@ def render_party_views(last_queue, spread, queue_start, count, view, header):
                     "(ได้เฉพาะ Card / Astrocore)",
                 ]
             )
+        # Items handed out one by one outside the queues ("รันแยก"): which
+        # parties get them, for parties with or without a queue.
+        separate_lines = []
+        for label, unit, reward in (
+            ("Card", "ใบ", "CARD"),
+            ("Astrocore", "ชุด", SPREAD_GROUPS["astro"][0]),
+        ):
+            parties = rewards[reward]["separate_parties"]
+            if parties:
+                separate_lines.append(
+                    f"รันแยกนอกคิว {label}: {compress_parties(parties, count)} "
+                    f"({len(parties)} {unit})"
+                )
+        if separate_lines:
+            lines.extend(["", *separate_lines])
         add_section(_chunk_blocks("queue - party", lines))
 
     if view in ("queue", "both"):
