@@ -235,14 +235,19 @@ class PartyCommands(commands.Cog):
         date = date.strip()
         # Win when Guild League and League Prize pools are equal, Lose otherwise.
         condition = linked_condition(guild_id)
+        if condition == "Lose":
+            # Pools differ: nothing is planned, only the date is posted.
+            await interaction.response.send_message(date)
+            await interaction.followup.send(
+                "ℹ️ Condition Lose: the Guild League and League Prize pools are not equal, "
+                "so only the date is shown.",
+                ephemeral=True,
+            )
+            return
         header = f"{date} condition {condition}"
         result = preview_party_plan(
             guild_id, plan, view.value if view is not None else "both", header
         )
-        if condition == "Lose" and "error" not in result:
-            result["notes"].append(
-                "Condition Lose: the Guild League and League Prize pools are not equal."
-            )
         if "error" in result:
             lines = ["❌ Nothing to calculate yet. Set stock and limits for Guild League / League Prize first."]
             if result["notes"]:
