@@ -235,18 +235,14 @@ class PartyCommands(commands.Cog):
         date = date.strip()
         # Win when Guild League and League Prize pools are equal, Lose otherwise.
         condition = linked_condition(guild_id)
-        if condition == "Lose":
-            # Pools differ: only the queue - party table, titled with the date.
-            header = date
-            view_value = "queue_only"
-        else:
-            header = f"{date} condition {condition}"
-            view_value = view.value if view is not None else "both"
-        result = preview_party_plan(guild_id, plan, view_value, header)
+        # The title says "condition Win"; when the pools differ it is just the date.
+        header = date if condition == "Lose" else f"{date} condition {condition}"
+        result = preview_party_plan(
+            guild_id, plan, view.value if view is not None else "both", header
+        )
         if condition == "Lose" and "error" not in result:
             result["notes"].append(
-                "Condition Lose: the Guild League and League Prize pools are not equal, "
-                "so only queue - party is shown."
+                "Condition Lose: the Guild League and League Prize pools are not equal."
             )
         if "error" in result:
             lines = ["❌ Nothing to calculate yet. Set stock and limits for Guild League / League Prize first."]
